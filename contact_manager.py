@@ -1,89 +1,71 @@
-"""
-Contact Management System - Intermediate Level
-
-Features:
-- Store contacts as nested dictionaries: { name: {phone, email, address} }
-- Add new contacts (with basic validation)
-- Search contacts by partial name
-- Update existing contacts
-- Delete contacts
-- Display all contacts
-- Data is saved to a JSON file (contacts.json) so it persists between runs
-"""
-
 import json
 import os
+import re
 
-DATA_FILE = "contacts.json"
+FILE_NAME = "contacts.json"
 
+# ---------- Utilities ----------
 
-# ---------- Data Handling Functions ----------
-
-def load_contacts():
-    """Load contacts from JSON file if it exists; otherwise return empty dict."""
-    if not os.path.exists(DATA_FILE):
-        return {}
-
-    try:
-        with open(DATA_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            # Ensure keys are lowercase internally
-            return {name.lower(): info for name, info in data.items()}
-    except (json.JSONDecodeError, IOError):
-        print("Warning: Could not read contacts file properly. Starting fresh.")
-        return {}
-
-
-def save_contacts(contacts):
-    """Save contacts dictionary to JSON file."""
-    try:
-        with open(DATA_FILE, "w", encoding="utf-8") as f:
-            json.dump(contacts, f, indent=4)
-    except IOError:
-        print("Error: Could not save contacts to file.")
-
-
-# ---------- Utility / Validation Functions ----------
-
-def normalize_name(name: str) -> str:
+def normalize_name(name):
     return name.strip().lower()
 
+def is_valid_phone(phone):
+    return phone.isdigit() and 7 <= len(phone) <= 15
 
-def is_valid_phone(phone: str) -> bool:
-    # Simple validation: phone must be digits and at least 7 characters
-    return phone.isdigit() and len(phone) >= 7
+def is_valid_email(email):
+    if not email:
+        return True
+    pattern = r"^[\w\.-]+@[\w\.-]+\.\w+$"
+    return re.match(pattern, email)
 
-
-def get_non_empty_input(prompt: str) -> str:
-    """Keep asking until the user types something non-empty."""
+def get_non_empty_input(prompt):
     while True:
         value = input(prompt).strip()
         if value:
             return value
-        print("Input cannot be empty. Try again.")
+        print("Input cannot be empty.")
 
+# ---------- File Handling ----------
 
-# ---------- Core Contact Operations ----------
+def load_contacts():
+    if not os.path.exists(FILE_NAME):
+        return {}
+    try:
+        with open(FILE_NAME, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except json.JSONDecodeError:
+        return {}
+
+def save_contacts(contacts):
+    with open(FILE_NAME, "w", encoding="utf-8") as f:
+        json.dump(contacts, f, indent=4)
+
+# ---------- Core Features ----------
 
 def add_contact(contacts):
-    print("\n--- Add New Contact ---")
-    name = get_non_empty_input("Enter name: ")
+    print("\n--- Add Contact ---")
+
+    name = get_non_empty_input("Name: ")
     key = normalize_name(name)
 
     if key in contacts:
-        print("A contact with this name already exists.")
+        print("❌ Contact already exists.")
         return
 
-    phone = get_non_empty_input("Enter phone number: ")
+    phone = get_non_empty_input("Phone: ")
     if not is_valid_phone(phone):
-        print("Invalid phone number. Must be digits and at least 7 characters.")
+        print("❌ Invalid phone number.")
         return
 
-    email = input("Enter email (optional): ").strip()
-    address = input("Enter address (optional): ").strip()
+    email = input("Email (optional): ").strip()
+    if not is_valid_email(email):
+        print("❌ Invalid email format.")
+        return
+
+    address = input("Address (optional): ").strip()
 
     contacts[key] = {
-        "name": name.strip(),      # store original capitalization
+        "name": name,
         "phone": phone,
         "email": email,
         "address": address
@@ -92,46 +74,38 @@ def add_contact(contacts):
     save_contacts(contacts)
     print("✅ Contact added successfully!")
 
-
 def search_contact(contacts):
     print("\n--- Search Contact ---")
     if not contacts:
         print("No contacts available.")
         return
 
-    query = input("Enter name or part of name to search: ").strip().lower()
-    if not query:
-        print("Search query cannot be empty.")
-        return
-
-    results = [
-        info for key, info in contacts.items()
-        if query in key
-    ]
+    query = normalize_name(get_non_empty_input("Enter name or part of name: "))
+    results = [c for k, c in contacts.items() if query in k]
 
     if not results:
         print("No matching contacts found.")
         return
 
-    print(f"\nFound {len(results)} contact(s):")
-    for idx, c in enumerate(results, start=1):
-        print(f"{idx}. {c['name']} | Phone: {c['phone']} | "
-              f"Email: {c.get('email','')} | Address: {c.get('address','')}")
+    for contact in results:
+        display_contact(contact)
 
+def display_contact(contact):
+    print(
+        f"\nName: {contact['name']}\n"
+        f"Phone: {contact['phone']}\n"
+        f"Email: {contact.get('email','')}\n"
+        f"Address: {contact.get('address','')}\n"
+    )
 
 def display_contacts(contacts):
     print("\n--- All Contacts ---")
     if not contacts:
-        print("No contacts to display.")
+        print("No contacts found.")
         return
 
-    # Sort by name
-    sorted_contacts = sorted(contacts.values(), key=lambda x: x["name"].lower())
-
-    for idx, c in enumerate(sorted_contacts, start=1):
-        print(f"{idx}. {c['name']} | Phone: {c['phone']} | "
-              f"Email: {c.get('email','')} | Address: {c.get('address','')}")
-
+    for key in sorted(contacts.keys()):
+        display_contact(contacts[key])
 
 def update_contact(contacts):
     print("\n--- Update Contact ---")
@@ -139,7 +113,7 @@ def update_contact(contacts):
         print("No contacts available.")
         return
 
-    name = get_non_empty_input("Enter the exact name of the contact to update: ")
+    name = get_non_empty_input("Enter exact contact name to update: ")
     key = normalize_name(name)
 
     if key not in contacts:
@@ -147,34 +121,29 @@ def update_contact(contacts):
         return
 
     contact = contacts[key]
-    print(f"Current details:\n"
-          f"Name: {contact['name']}\n"
-          f"Phone: {contact['phone']}\n"
-          f"Email: {contact.get('email','')}\n"
-          f"Address: {contact.get('address','')}\n")
+    display_contact(contact)
 
-    # Ask for new values (press Enter to keep old value)
-    new_phone = input("New phone (leave empty to keep current): ").strip()
-    new_email = input("New email (leave empty to keep current): ").strip()
-    new_address = input("New address (leave empty to keep current): ").strip()
-
+    new_phone = input("New phone (Enter to keep): ").strip()
     if new_phone:
         if not is_valid_phone(new_phone):
-            print("Invalid phone number. Update cancelled.")
+            print("❌ Invalid phone. Update cancelled.")
             return
         contact["phone"] = new_phone
 
+    new_email = input("New email (Enter to keep): ").strip()
     if new_email:
+        if not is_valid_email(new_email):
+            print("❌ Invalid email. Update cancelled.")
+            return
         contact["email"] = new_email
 
+    new_address = input("New address (Enter to keep): ").strip()
     if new_address:
         contact["address"] = new_address
 
-    # Optional: allow change of name key
-    new_name = input("New name (leave empty to keep current): ").strip()
+    new_name = input("New name (Enter to keep): ").strip()
     if new_name:
         new_key = normalize_name(new_name)
-        # Move record if key changed
         contact["name"] = new_name
         if new_key != key:
             contacts[new_key] = contact
@@ -185,21 +154,23 @@ def update_contact(contacts):
     save_contacts(contacts)
     print("✅ Contact updated successfully!")
 
-
 def delete_contact(contacts):
     print("\n--- Delete Contact ---")
     if not contacts:
         print("No contacts available.")
         return
 
-    name = get_non_empty_input("Enter the exact name of the contact to delete: ")
+    name = get_non_empty_input("Enter exact contact name to delete: ")
     key = normalize_name(name)
 
     if key not in contacts:
         print("Contact not found.")
         return
 
-    confirm = input(f"Are you sure you want to delete '{contacts[key]['name']}'? (y/n): ").strip().lower()
+    confirm = input(
+        f"Are you sure you want to delete '{contacts[key]['name']}'? (y/n): "
+    ).strip().lower()
+
     if confirm == "y":
         del contacts[key]
         save_contacts(contacts)
@@ -207,8 +178,7 @@ def delete_contact(contacts):
     else:
         print("Deletion cancelled.")
 
-
-# ---------- Menu / Main Loop ----------
+# ---------- Menu ----------
 
 def print_menu():
     print("\n====== Contact Management System ======")
@@ -218,7 +188,6 @@ def print_menu():
     print("4. Update Contact")
     print("5. Delete Contact")
     print("6. Exit")
-
 
 def main():
     contacts = load_contacts()
@@ -242,7 +211,6 @@ def main():
             break
         else:
             print("Invalid choice. Please select between 1 and 6.")
-
 
 if __name__ == "__main__":
     main()
